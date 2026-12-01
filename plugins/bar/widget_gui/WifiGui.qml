@@ -353,13 +353,14 @@ LeftExpandingPopup {
                                                 Layout.fillWidth: true
                                             }
 
-                                            // Connect Button (if not connected and in range)
+                                            // Saved profiles can always be attempted, even when
+                                            // the latest scan has marked them as out of range.
                                             Rectangle {
                                                 width: 75
                                                 height: 26
                                                 radius: 6
                                                 color: Theme.colors.default_accent
-                                                visible: !modelData.connected && !modelData.outOfRange
+                                                visible: !modelData.connected
 
                                                 Text {
                                                     anchors.centerIn: parent
@@ -373,7 +374,7 @@ LeftExpandingPopup {
                                                 MouseArea {
                                                     anchors.fill: parent
                                                     cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Wifi.connectToNetwork(modelData.ssid, "")
+                                                    onClicked: Wifi.connectToKnownNetwork(modelData.ssid)
                                                 }
                                             }
 

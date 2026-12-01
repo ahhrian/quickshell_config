@@ -254,6 +254,17 @@ Singleton {
         actionProcess.running = true;
     }
 
+    function connectToKnownNetwork(profileName) {
+        if (!profileName) return;
+        root.connectingSsid = profileName;
+        root.connectError = "";
+
+        // Activate the saved NetworkManager profile directly. This still lets
+        // NetworkManager try when the latest scan incorrectly marks it absent.
+        actionProcess.command = ["nmcli", "connection", "up", "id", profileName];
+        actionProcess.running = true;
+    }
+
     function disconnectNetwork(targetSsid) {
         root.connectingSsid = targetSsid || root.ssid;
         actionProcess.command = ["bash", "-c", "nmcli connection down id \"" + (targetSsid || root.ssid) + "\" 2>/dev/null || nmcli dev disconnect iface $(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}')"];

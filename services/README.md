@@ -130,6 +130,7 @@ Methods:
 - `toggleWifi()`.
 - `scanNetworks()`.
 - `connectToNetwork(ssid, password)`.
+- `connectToKnownNetwork(profileName)`; activates a saved NetworkManager profile directly, including when the latest scan marks it out of range.
 - `disconnectNetwork(ssid)`.
 - `forgetNetwork(ssid)`.
 - `openHiddenNetworkDialog()`; tries GNOME Wi-Fi settings, then `nm-connection-editor`.
