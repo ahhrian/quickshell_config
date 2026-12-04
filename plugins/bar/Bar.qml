@@ -1,10 +1,10 @@
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import "../../shared"
+import "../../services"
 import "../lockScreen"
 import "components"
 
@@ -18,8 +18,7 @@ Scope {
     property var clockWidgets: []
 
     function refreshMonitorState() {
-        Hyprland.refreshMonitors();
-        Hyprland.refreshWorkspaces();
+        HyprlandState.scheduleRefresh();
     }
 
     // Fullscreen can remain active across DPMS/suspend, without another
@@ -32,26 +31,10 @@ Scope {
             return JSON.stringify(root.clockWidgets.map(widget => ({
                 screen: widget.barWindow.screen.name,
                 fullscreen: widget.barWindow.workspaceFullscreen,
-                visible: widget.barWindow.visible
+                visible: widget.barWindow.visible,
+                workspaces: widget.barWindow.workspaceStatus()
             })));
         }
-    }
-
-    Connections {
-        target: Hyprland
-
-        function onRawEvent(event) {
-            if (["fullscreen", "workspace", "workspacev2", "focusedmon",
-                 "activespecial", "activespecialv2", "moveworkspace", "moveworkspacev2",
-                 "monitoradded", "monitoraddedv2", "monitorremoved"].indexOf(event.name) !== -1)
-                monitorRefresh.restart();
-        }
-    }
-
-    Timer {
-        id: monitorRefresh
-        interval: 50
-        onTriggered: root.refreshMonitorState()
     }
 
     Component.onCompleted: refreshMonitorState()
@@ -71,15 +54,14 @@ Scope {
     }
 
     function focusedClockWidget() {
-        const focusedMonitor = Hyprland.focusedMonitor;
+        const focusedMonitor = HyprlandState.monitors.find(m => m.focused);
         if (focusedMonitor) {
             for (let i = 0; i < clockWidgets.length; i++) {
                 const widget = clockWidgets[i];
                 if (!widget || !widget.barWindow || !widget.barWindow.screen)
                     continue;
 
-                const widgetMonitor = Hyprland.monitorFor(widget.barWindow.screen);
-                if (widgetMonitor && widgetMonitor.id === focusedMonitor.id)
+                if (widget.barWindow.screen.name === focusedMonitor.name)
                     return widget;
             }
         }
@@ -147,19 +129,20 @@ Scope {
                 id: barWindow
                 screen: modelData
 
+                function workspaceStatus() { return workspaceWidget.status(); }
+
                 readonly property var monitor: {
-                    const monitors = Hyprland.monitors.values;
+                    const monitors = HyprlandState.monitors;
                     return monitors.find(m => m.name === barWindow.screen?.name) ?? null;
                 }
                 readonly property bool workspaceFullscreen: {
                     if (!monitor)
                         return false;
                     // A special workspace covers the normal workspace while open.
-                    const specialName = monitor.lastIpcObject?.specialWorkspace?.name ?? "";
-                    const workspace = specialName.length > 0
-                        ? Hyprland.workspaces.values.find(w => w.name === specialName)
-                        : monitor.activeWorkspace;
-                    return workspace?.hasFullscreen ?? false;
+                    const specialName = monitor.specialWorkspace?.name ?? "";
+                    const workspace = HyprlandState.workspaces.find(w => specialName.length > 0
+                        ? w.name === specialName : w.id === monitor.activeWorkspace?.id);
+                    return workspace?.hasfullscreen ?? false;
                 }
 
                 visible: !workspaceFullscreen
@@ -200,6 +183,7 @@ Scope {
                     spacing: 15
 
                     Workspaces {
+                        id: workspaceWidget
                         screen: modelData
                     }
                 }

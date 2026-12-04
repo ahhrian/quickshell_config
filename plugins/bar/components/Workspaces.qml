@@ -6,12 +6,34 @@ import Quickshell.Widgets
 import Quickshell.Io
 
 import "../../../shared"
+import "../../../services"
 
 Pill {
     id: root
 
     property var screen: null
     readonly property string screenName: screen?.name ?? ""
+    readonly property var monitor: HyprlandState.monitors.find(m => m.name === screenName) ?? null
+    readonly property int activeWorkspaceId: monitor?.activeWorkspace?.id ?? -1
+
+    function status() {
+        const pills = [];
+        for (let i = 0; i < workspaceRepeater.count; i++) {
+            const pill = workspaceRepeater.itemAt(i);
+            if (pill) {
+                pills.push({
+                    id: pill.wsId,
+                    active: pill.isFocused,
+                    apps: pill.workspaceApps.map(app => ({
+                        address: app.address,
+                        appId: app.class || app.initialClass || ""
+                    })),
+                    iconCount: pill.openApps.length
+                });
+            }
+        }
+        return pills;
+    }
 
     // Width derives dynamically from layout plus padding for the left-most and right-most workspace pills.
     // Height is not overridden, allowing it to naturally follow the overall module size from Pill.qml (same as ClockWidget, PowerWidget, etc.).
@@ -61,8 +83,7 @@ Pill {
                         root.urgentAddresses.delete(addr);
                     }
                 }
-                Hyprland.refreshWorkspaces();
-                Hyprland.refreshToplevels();
+                HyprlandState.scheduleRefresh();
             }
         }
         function onFocusedWorkspaceChanged() {
@@ -88,7 +109,17 @@ Pill {
     // The laptop additionally owns workspaces 6..10.
     readonly property var workspaceIds: {
         const screens = Quickshell.screens ?? [];
-        return computeWorkspaceIds(screen, hasExternalMonitor(screens));
+        const ids = computeWorkspaceIds(screen, hasExternalMonitor(screens));
+        // Keep actual assignments visible while outputs/rules are changing,
+        // including workspaces outside the usual range for this display.
+        for (const workspace of HyprlandState.workspaces) {
+            if (workspace.id > 0 && workspace.monitor === screenName
+                    && ids.indexOf(workspace.id) === -1)
+                ids.push(workspace.id);
+        }
+        if (activeWorkspaceId > 0 && ids.indexOf(activeWorkspaceId) === -1)
+            ids.push(activeWorkspaceId);
+        return ids.sort((a, b) => a - b);
     }
 
     function isBuiltinScreen(screenObj) {
@@ -242,6 +273,8 @@ Pill {
         if (!w) return "";
 
         const candidates = [
+            w.class,
+            w.initialClass,
             w.wayland?.appId,
             w.lastIpcObject?.class,
             w.lastIpcObject?.initialClass
@@ -288,6 +321,7 @@ Pill {
         readonly property int focused_extra_width: 18
 
         Repeater {
+            id: workspaceRepeater
             model: root.workspaceIds
 
             delegate: Pill {
@@ -295,7 +329,7 @@ Pill {
                 required property int modelData
 
                 readonly property int wsId: modelData
-                readonly property bool isFocused: Hyprland.focusedWorkspace?.id === wsId
+                readonly property bool isFocused: root.activeWorkspaceId === wsId
 
                 // Urgent state for unfocused workspaces
                 readonly property bool isUrgent: {
@@ -309,7 +343,7 @@ Pill {
                     // 2. Window/toplevel urgency
                     for (const w of workspaceApps) {
                         if (w?.urgent) return true;
-                        if (w?.address && root.urgentAddresses.has(w.address)) return true;
+                        if (w?.address && root.urgentAddresses.has(w.address.replace(/^0x/, ""))) return true;
                     }
 
                     // 3. Tracked urgent workspace IDs from raw Hyprland events
@@ -335,7 +369,7 @@ Pill {
 
                 // Apps open on this workspace
                 readonly property var workspaceApps: {
-                    const toplevels = Hyprland.toplevels?.values ?? [];
+                    const toplevels = HyprlandState.clients;
                     return toplevels.filter(w => w.workspace?.id === wsId);
                 }
 
@@ -343,6 +377,9 @@ Pill {
 
                 // Resolve every open app from its system desktop entry.
                 readonly property var openApps: {
+                    // The desktop-entry index can finish loading after the
+                    // first client snapshot; resolve icons again when it does.
+                    const entries = DesktopEntries.applications.values;
                     const list = [];
                     for (const w of workspaceApps) {
                         // Disabled custom mapping path (kept for easy restoration):

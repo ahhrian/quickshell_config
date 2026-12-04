@@ -22,7 +22,7 @@ Singleton {
 Current registrations:
 
 ```text
-Time, Power, Audio, Brightness, Wifi, Bluetooth, Notifications, Wallpaper
+Time, Power, Audio, Brightness, Wifi, Bluetooth, Notifications, Wallpaper, AppUsage, HyprlandState
 ```
 
 Consumers import the directory and access a service directly:
@@ -46,6 +46,34 @@ MouseArea { onClicked: Audio.toggleMute() }
 | `Bluetooth` | `bluetooth_ctl.py`/`bluetoothctl` | Bluetooth widget and Bluetooth GUI. |
 | `Notifications` | Freedesktop `NotificationServer` | Toast overlay and optional notification center. |
 | `Wallpaper` | Folder models, persistent state, `awww` | Theme/wallpaper switchers and lock-screen background. |
+| `HyprlandState` | Batched `hyprctl` JSON and native IPC event notifications | Workspace highlights, app icons, fullscreen visibility and popup routing. |
+
+## `HyprlandState.qml`
+
+Publishes one snapshot containing `monitors`, `workspaces` and `clients`.
+`scheduleRefresh()` coalesces events and preserves requests arriving while the
+previous query is running. Failed queries retain the last snapshot and retry;
+successful queries do not poll continuously. The helper
+`scripts/hyprland-state.py` parses hyprctl's consecutive JSON documents without
+changing text inside window titles or other values.
+
+This deliberately avoids calling the native QML `refreshMonitors()` and
+`refreshWorkspaces()` during startup: in the installed Quickshell 0.3.2 these
+calls cannot discover missing objects and can suppress the native initial query.
+App grouping uses compositor workspace IDs, so a dropped native `openwindow`
+event cannot make an app disappear from the bar.
+
+Regression checks:
+
+```sh
+python3 services/tests/test_hyprland_state.py
+luajit services/tests/test_monitor_rules.lua ~/.config/hypr/modules/monitors.lua
+```
+
+The QML test uses an isolated fake compositor and offscreen Qt. It covers delayed
+startup on workspace 6, a missed workspace event during an outstanding query,
+icon creation, workspace switching and window movement without touching the live
+desktop. The Lua check exercises startup and dock/undock workspace rules.
 
 ## `Time.qml`
 

@@ -75,7 +75,7 @@ Hyprland / PipeWire / NetworkManager / BlueZ / UPower / awww
 
 | Region | Contents | Notes |
 | --- | --- | --- |
-| Left | `Workspaces` | Workspaces 1–5 on the laptop/single monitor and 6–10 on an external monitor, expanding for active extra workspaces. |
+| Left | `Workspaces` | Workspaces 1–10 when undocked; 1–5 on HDMI and 6–10 on the laptop when docked, plus other workspaces actually assigned to the display. |
 | Center | `ClockWidget` | The visual and animation origin for the calendar, clock GUI, and every IPC plugin. |
 | Right | Wi-Fi, Bluetooth, volume, battery | Ordered left-to-right. Their control panels expand leftward and push only widgets to their left. |
 
@@ -214,7 +214,12 @@ shell command (joined with `&&`); separate `hl.exec_cmd` calls run concurrently.
 
 The bar hides on the monitor whose displayed workspace is fullscreen, including
 special workspaces. `qs ipc call bar refresh` refreshes monitor/workspace state
-after DPMS or suspend; `qs ipc call bar status` reports each bar's visibility.
+after DPMS or suspend; `qs ipc call bar status` reports each bar's visibility,
+active workspace, app addresses and icon counts. `HyprlandState` supplies one
+complete monitor/workspace/client snapshot and queues refreshes received during
+an outstanding query, avoiding Quickshell 0.3.2's native startup discovery race.
+The local `~/.config/hypr/modules/monitors.lua` changes workspace bindings on
+HDMI connect/disconnect and focuses workspace 1 only at login.
 The local `~/.config/hypr/hypridle.conf` calls `bar refresh` on wake, routes idle
 locking through `loginctl lock-session`, and uses `inhibit_sleep = 3` to wait for
 the compositor's session-lock notification. Do not quote the entire `lock_cmd`

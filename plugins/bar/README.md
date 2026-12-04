@@ -15,7 +15,7 @@ Standalone IPC plugins live beside this folder and are documented in [`plugins/R
 
 ### Focused-monitor routing
 
-`focusedClockWidget()` compares each bar window's screen with `Hyprland.focusedMonitor`. IPC requests are sent to that screen's clock. If Hyprland temporarily has no focused monitor, the first live bar is used as a fallback.
+`focusedClockWidget()` compares each bar window's screen with the focused monitor in `HyprlandState`. IPC requests are sent to that screen's clock. If Hyprland temporarily has no focused monitor, the first live bar is used as a fallback.
 
 Before opening an IPC popup, `routeSwitcher()` asks every other screen's clock to close any IPC popup. This prevents duplicate theme, wallpaper, app, or logout managers across monitors.
 
@@ -97,18 +97,27 @@ Kinds are `theme`, `wallpaper`, `app`, and `logout`; actions are `open`, `close`
 
 ### Workspace allocation
 
-- Single monitor/laptop: base workspaces 1–5.
-- Multi-monitor built-in display (`eDP*`): base workspaces 1–5.
-- Multi-monitor external display: base workspaces 6–10.
-- Active workspaces outside the base range are included, and reasonable gaps are filled up to the highest active ID.
+- Single monitor/laptop: base workspaces 1–10.
+- Multi-monitor built-in display (`eDP*`): base workspaces 6–10.
+- Multi-monitor external display: base workspaces 1–5.
+- Any additional workspace actually assigned to the display is also included, so hotplug transitions cannot hide its apps.
 
-The module listens to raw Hyprland events, focused workspace changes, and focused monitor changes. Width expands and contracts as workspace pills appear or disappear.
+`HyprlandState` reads monitor, workspace and client JSON together at startup and
+after relevant compositor events. An event received during a query schedules a
+follow-up query. This avoids the native 0.3.2 refresh/discovery race and recovers
+apps even when their workspace-creation event was missed. Each bar highlights
+its own monitor's active workspace, independently of keyboard focus on another
+monitor. Width expands and contracts as workspace pills appear or disappear.
+
+The local Hyprland `modules/monitors.lua` binds 1–5 to the laptop without HDMI,
+restores them to HDMI on connection, and sets workspace 1 as the login target.
+Docked laptop defaults to workspace 6. Reloading the config does not reset focus.
 
 ### Application icons
 
 The active path is `resolveSystemAppIcon()`:
 
-1. Collect Wayland app ID, current class, and initial class.
+1. Collect current class and initial class from the complete client snapshot.
 2. Ask `DesktopEntries.heuristicLookup()` and `DesktopEntries.byId()` for the system desktop entry.
 3. Resolve its icon through `Quickshell.iconPath()`.
 4. Try the app ID directly against the active system icon theme.
